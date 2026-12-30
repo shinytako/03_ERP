@@ -5,6 +5,8 @@ export type ShellNavItem = {
   permission: string | readonly string[];
   moduleKey?: string;
   exact?: boolean;
+  /** Solo presentación: agrupa el ítem en el menú Sistema. */
+  group?: "system";
 };
 
 export const SHELL_NAV: ShellNavItem[] = [
@@ -18,36 +20,43 @@ export const SHELL_NAV: ShellNavItem[] = [
     href: (tenantId) => `/t/${tenantId}/company`,
     label: "Empresa",
     permission: "core.company.configure",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/branches`,
     label: "Sucursales",
     permission: "core.branches.manage",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/users`,
     label: "Cuentas",
     permission: "core.users.manage",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/roles`,
     label: "Roles",
     permission: "core.roles.manage",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/modules`,
     label: "Módulos",
     permission: "core.modules.manage",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/folio-series`,
     label: "Series de folios",
     permission: "core.folios.manage",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/audit`,
     label: "Bitácora",
     permission: "core.audit.read",
+    group: "system",
   },
   {
     href: (tenantId) => `/t/${tenantId}/parties`,
@@ -121,4 +130,8 @@ export function isNavActive(pathname: string, href: string, exact?: boolean): bo
     return pathname === href;
   }
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function isSystemNavItem(item: ShellNavItem): boolean {
+  return item.group === "system";
 }
