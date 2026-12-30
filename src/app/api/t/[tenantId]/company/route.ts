@@ -9,6 +9,14 @@ const patchSchema = z.object({
   legalName: z.string(),
   tradeName: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
+  street: z.string().nullable().optional(),
+  exteriorNumber: z.string().nullable().optional(),
+  interiorNumber: z.string().nullable().optional(),
+  neighborhood: z.string().nullable().optional(),
+  municipality: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  country: z.string().nullable().optional(),
+  postalCode: z.string().nullable().optional(),
 });
 
 export async function GET(
