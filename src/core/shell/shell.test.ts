@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { splitTracking, trackingMessage } from "./errors.ts";
 import { formatDateTime, formatInteger } from "./format.ts";
-import { isNavActive, visibleNav } from "./nav.ts";
+import { isNavActive, isSystemNavItem, visibleNav } from "./nav.ts";
 
 describe("forma compartida", () => {
   it("el error visible incluye el mensaje y el código de rastreo", () => {
@@ -54,6 +54,33 @@ describe("forma compartida", () => {
     expect(shows(["core.session.use", "inventory.reasons.read"], "activo")).toBe(true);
     expect(shows(["core.session.use", "inventory.kardex.read"], "inactivo")).toBe(false);
     expect(shows(["core.session.use", "inventory.movements.draft"], "activo")).toBe(false);
+  });
+
+  it("Sistema agrupa solo las pantallas de administración, sin cambiar permisos", () => {
+    const admin = visibleNav([
+      "core.session.use",
+      "core.company.configure",
+      "core.branches.manage",
+      "core.users.manage",
+      "core.roles.manage",
+      "core.modules.manage",
+      "core.folios.manage",
+      "core.audit.read",
+    ]);
+    expect(admin.filter(isSystemNavItem).map((item) => item.label)).toEqual([
+      "Empresa",
+      "Sucursales",
+      "Cuentas",
+      "Roles",
+      "Módulos",
+      "Series de folios",
+      "Bitácora",
+    ]);
+    expect(admin.filter((item) => !isSystemNavItem(item)).map((item) => item.label)).toEqual(["Inicio"]);
+    expect(visibleNav(["core.session.use"]).some(isSystemNavItem)).toBe(false);
+    expect(
+      visibleNav(["core.session.use", "core.branches.manage"]).filter(isSystemNavItem).map((item) => item.label),
+    ).toEqual(["Sucursales"]);
   });
 
   it("el inicio queda activo solo en la ruta exacta", () => {

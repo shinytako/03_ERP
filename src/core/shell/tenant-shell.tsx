@@ -19,7 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ErrorAlert } from "./error-alert";
 import { trackingMessage } from "./errors";
-import { isNavActive, visibleNav } from "./nav";
+import { isNavActive, isSystemNavItem, visibleNav } from "./nav";
 import type { ShellSession } from "./session";
 import { ShellContextProvider } from "./shell-context";
 
@@ -35,6 +35,8 @@ export function TenantShell({
   const [opened, { toggle, close }] = useDisclosure();
   const [session, setSession] = useState<ShellSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [systemOpened, setSystemOpened] = useState(false);
+  const [systemNavKey, setSystemNavKey] = useState("");
   const isPasswordGate = pathname === `/t/${tenantId}/password`;
 
   const loadSession = useCallback(async () => {
@@ -86,6 +88,20 @@ export function TenantShell({
       cancelled = true;
     };
   }, [isPasswordGate, router, tenantId]);
+
+  const navItems = session ? visibleNav(session.permissions, session.modules) : [];
+  const systemItems = navItems.filter(isSystemNavItem);
+  const systemActive = systemItems.some((item) =>
+    isNavActive(pathname, item.href(tenantId), item.exact),
+  );
+
+  const nextSystemNavKey = `${pathname}:${systemActive ? "1" : "0"}`;
+  if (nextSystemNavKey !== systemNavKey) {
+    setSystemNavKey(nextSystemNavKey);
+    if (systemActive) {
+      setSystemOpened(true);
+    }
+  }
 
   async function logout() {
     if (!session) {
@@ -143,8 +159,6 @@ export function TenantShell({
     );
   }
 
-  const navItems = visibleNav(session.permissions, session.modules);
-
   return (
     <ShellContextProvider value={{ tenantId, session, reload: loadSession }}>
       <AppShell
@@ -190,9 +204,40 @@ export function TenantShell({
         </AppShell.Header>
         <AppShell.Navbar p="sm">
           <Stack gap={4}>
-            {navItems.map((item) => {
+            {navItems.flatMap((item) => {
+              if (isSystemNavItem(item)) {
+                if (systemItems[0] !== item) {
+                  return [];
+                }
+                return [
+                  <NavLink
+                    key="system"
+                    component="button"
+                    type="button"
+                    label="Sistema"
+                    childrenOffset={28}
+                    opened={systemOpened}
+                    onChange={setSystemOpened}
+                    active={systemActive}
+                  >
+                    {systemItems.map((systemItem) => {
+                      const href = systemItem.href(tenantId);
+                      return (
+                        <NavLink
+                          key={href}
+                          component={Link}
+                          href={href}
+                          label={systemItem.label}
+                          active={isNavActive(pathname, href, systemItem.exact)}
+                          onClick={close}
+                        />
+                      );
+                    })}
+                  </NavLink>,
+                ];
+              }
               const href = item.href(tenantId);
-              return (
+              return [
                 <NavLink
                   key={href}
                   component={Link}
@@ -200,8 +245,8 @@ export function TenantShell({
                   label={item.label}
                   active={isNavActive(pathname, href, item.exact)}
                   onClick={close}
-                />
-              );
+                />,
+              ];
             })}
           </Stack>
         </AppShell.Navbar>
