@@ -296,7 +296,7 @@ describe("reparaciones", () => {
   async function createParty(session = admin, confirm = true): Promise<string> {
     counter += 1;
     const created = await call<{ id: string }>(partiesPost, session, {
-      body: { displayName: `Cliente ${counter}`, personType: "moral", rfc: testRfc("CLR") },
+      body: { displayName: `Cliente ${counter}`, personType: "moral", origin: "nacional", rfc: testRfc("CLR") },
     });
     expect(created.status).toBe(200);
     if (confirm) {

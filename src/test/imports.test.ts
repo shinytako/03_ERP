@@ -149,10 +149,45 @@ async function activate(session: ReadySession, moduleKey: "partners" | "catalog"
   expect(response.status).toBe(200);
 }
 
-function partnersFile(rows: Array<Array<string | number | null>>, name = "terceros.xlsx"): File {
-  const bytes = buildXlsx({
-    rows: [["Nombre o razón social", "Tipo de persona", "RFC"], ...rows],
+const PARTNER_HEADERS = [
+  "RFC",
+  "Nombre",
+  "Tipo de persona",
+  "Tipo",
+  "Calle",
+  "Número exterior",
+  "Número interior",
+  "Colonia",
+  "Municipio",
+  "Estado",
+  "País",
+  "CP",
+  "Email",
+  "Teléfono",
+  "WhatsApp",
+];
+
+function partnerRow(
+  rfc: string,
+  name: string,
+  personType: string,
+  origin: string,
+  extra: Array<string | number | null> = [],
+): Array<string | number | null> {
+  return [rfc, name, personType, origin, ...extra];
+}
+
+function partnersBytes(rows: Array<Array<string | number | null>>): Buffer {
+  return buildXlsx({
+    rows: [PARTNER_HEADERS, ...rows],
   });
+}
+
+function partnersFile(rows: Array<Array<string | number | null>>, name = "terceros.xlsx"): File {
+  return partnersFileFromBytes(partnersBytes(rows), name);
+}
+
+function partnersFileFromBytes(bytes: Buffer, name = "terceros.xlsx"): File {
   return new File([new Uint8Array(bytes)], name, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
@@ -366,11 +401,9 @@ describe("importación xlsx", () => {
       adminA,
       "partners",
       partnersFile(
-        Array.from({ length: IMPORT_MAX_DATA_ROWS + 1 }, (_, index) => [
-          `Persona ${index}`,
-          "Física",
-          "XAXX010101000",
-        ]),
+        Array.from({ length: IMPORT_MAX_DATA_ROWS + 1 }, (_, index) =>
+          partnerRow("XAXX010101000", `Persona ${index}`, "Física", "Nacional"),
+        ),
       ),
       uuidv7(),
     );
@@ -410,22 +443,17 @@ describe("importación xlsx", () => {
 
   it("un archivo limpio de terceros deja confirmados y el reintento no duplica", async () => {
     const operation = uuidv7();
-    const file = partnersFile([
-      ["Cliente Uno", "Moral", "CLI010101AA1"],
-      ["Ocasional A", "Física", "XAXX010101000"],
-      ["Ocasional B", "Física", "XAXX010101000"],
+    const bytes = partnersBytes([
+      partnerRow("CLI010101AA1", "Cliente Uno", "Moral", "Nacional", ["Reforma"]),
+      partnerRow("XAXX010101000", "Ocasional A", "Física", "Nacional"),
+      partnerRow("XAXX010101000", "Ocasional B", "Física", "Nacional"),
     ]);
-    const first = await postImport(adminA, "partners", file, operation);
+    const first = await postImport(adminA, "partners", partnersFileFromBytes(bytes), operation);
     expect(first.status).toBe(200);
     const firstBody = (await first.json()) as { rowCount: number; importId: string };
     expect(firstBody.rowCount).toBe(3);
 
-    const retryFile = partnersFile([
-      ["Cliente Uno", "Moral", "CLI010101AA1"],
-      ["Ocasional A", "Física", "XAXX010101000"],
-      ["Ocasional B", "Física", "XAXX010101000"],
-    ]);
-    const retry = await postImport(adminA, "partners", retryFile, operation);
+    const retry = await postImport(adminA, "partners", partnersFileFromBytes(bytes), operation);
     expect(retry.status).toBe(200);
 
     const listed = await partiesGet(
@@ -467,7 +495,7 @@ describe("importación xlsx", () => {
     const missing = await postImport(
       adminA,
       "partners",
-      partnersFile([["Sin RFC", "Moral", ""]]),
+      partnersFile([partnerRow("", "Sin RFC", "Moral", "Nacional")]),
       uuidv7(),
     );
     expect(missing.status).toBe(400);
@@ -478,8 +506,8 @@ describe("importación xlsx", () => {
       adminA,
       "partners",
       partnersFile([
-        ["Uno", "Moral", "DUP010101AA1"],
-        ["Dos", "Moral", "DUP010101AA1"],
+        partnerRow("DUP010101AA1", "Uno", "Moral", "Nacional"),
+        partnerRow("DUP010101AA1", "Dos", "Moral", "Nacional"),
       ]),
       uuidv7(),
     );
@@ -488,7 +516,7 @@ describe("importación xlsx", () => {
     const existing = await postImport(
       adminA,
       "partners",
-      partnersFile([["Ya existe", "Moral", "CLI010101AA1"]]),
+      partnersFile([partnerRow("CLI010101AA1", "Ya existe", "Moral", "Nacional")]),
       uuidv7(),
     );
     expect(existing.status).toBe(400);
@@ -576,7 +604,7 @@ describe("importación xlsx", () => {
     const denied = await postImport(
       captura,
       "partners",
-      partnersFile([["Captura", "Moral", "CAP010101AA1"]]),
+      partnersFile([partnerRow("CAP010101AA1", "Captura", "Moral", "Nacional")]),
       uuidv7(),
     );
     expect(denied.status).toBe(403);
@@ -584,7 +612,7 @@ describe("importación xlsx", () => {
     const other = await postImport(
       adminB,
       "partners",
-      partnersFile([["Ajeno", "Moral", "AJE010101AA1"]]),
+      partnersFile([partnerRow("AJE010101AA1", "Ajeno", "Moral", "Nacional")]),
       uuidv7(),
       adminA.tenantId,
     );

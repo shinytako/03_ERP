@@ -5,11 +5,27 @@ import { parseCursor, parseLimit } from "@/core/http/pagination";
 import { readTenantRequest } from "@/core/http/tenant-api";
 import { createParty, listParties } from "@/modules/partners/services/parties";
 
+const profileSchema = {
+  street: z.string().nullable().optional(),
+  exteriorNumber: z.string().nullable().optional(),
+  interiorNumber: z.string().nullable().optional(),
+  neighborhood: z.string().nullable().optional(),
+  municipality: z.string().nullable().optional(),
+  state: z.string().nullable().optional(),
+  country: z.string().nullable().optional(),
+  postalCode: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  whatsapp: z.string().nullable().optional(),
+};
+
 const createSchema = z.object({
   displayName: z.string(),
   personType: z.string(),
+  origin: z.string().nullable().optional(),
   rfc: z.string().nullable().optional(),
   genericOrigin: z.string().nullable().optional(),
+  ...profileSchema,
 });
 
 export async function GET(
