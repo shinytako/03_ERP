@@ -12,6 +12,7 @@ import { POST as seriesPost } from "@/app/api/t/[tenantId]/folio-series/route";
 import { POST as movementConfirmPost } from "@/app/api/t/[tenantId]/inventory/movements/[id]/confirm/route";
 import { POST as movementVoidPost } from "@/app/api/t/[tenantId]/inventory/movements/[id]/void/route";
 import { POST as movementsPost } from "@/app/api/t/[tenantId]/inventory/movements/route";
+import { GET as originFoliosGet } from "@/app/api/t/[tenantId]/inventory/origin-folios/route";
 import { GET as reasonsGet } from "@/app/api/t/[tenantId]/inventory/reasons/route";
 import { PUT as warehouseUsersPut } from "@/app/api/t/[tenantId]/inventory/warehouses/[id]/users/route";
 import { POST as warehousesPost } from "@/app/api/t/[tenantId]/inventory/warehouses/route";
@@ -1210,6 +1211,27 @@ describe("reparaciones", () => {
     await expect(listConfirmed(adminB)).rejects.toMatchObject({ status: 403 });
     expect((await call(ordersGet, adminB)).status).toBe(403);
     expect(await setModule(adminB, "repairs", "activo")).toBe(200);
+  });
+
+  it("folios de origen: Almacén los lista sin permiso de Reparaciones y un borrador no aparece", async () => {
+    const pending = await draftOrder();
+    const order = await createOrder();
+    const listed = await call<Page<{ id: string; folio: string }>>(originFoliosGet, almacen, {
+      query: "originType=repair&limit=100",
+    });
+    expect(listed.status).toBe(200);
+    expect(listed.body.items.every((item) => Object.keys(item).sort().join() === "folio,id")).toBe(true);
+    expect(listed.body.items.some((item) => item.id === pending.id)).toBe(false);
+    expect(listed.body.items.some((item) => item.folio === order.folio)).toBe(true);
+    expect((await call(ordersGet, almacen)).status).toBe(403);
+    expect((await call(originFoliosGet, tecnico, { query: "originType=repair" })).status).toBe(403);
+    expect((await call(originFoliosGet, lectura, { query: "originType=repair" })).status).toBe(403);
+    expect((await call(originFoliosGet, almacen, { query: "originType=interno" })).status).toBe(400);
+    const other = await call<Page<{ id: string; folio: string }>>(originFoliosGet, adminB, {
+      query: "originType=repair&limit=100",
+    });
+    expect(other.status).toBe(200);
+    expect(other.body.items.some((item) => item.folio === order.folio)).toBe(false);
   });
 
   it("aislamiento: sin permiso, otra empresa, pestaña ajena y sucursal no asignada", async () => {

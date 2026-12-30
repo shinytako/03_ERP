@@ -15,6 +15,7 @@ import {
   productText,
   requestAll,
   requestJson,
+  type OriginFolioOption,
   type ProductOption,
   type ReasonOption,
   type WarehouseOption,
@@ -51,6 +52,14 @@ type Options = {
 
 function emptyLine(): Line {
   return { key: crypto.randomUUID(), productId: null, quantity: "", lotCode: "", unitCost: "" };
+}
+
+function folioOptions(items: OriginFolioOption[], current: string) {
+  const data = items.map((item) => ({ value: item.folio, label: item.folio }));
+  if (current && !data.some((item) => item.value === current)) {
+    data.unshift({ value: current, label: current });
+  }
+  return data;
 }
 
 function emptyForm(): Form {
@@ -97,6 +106,10 @@ export function MovementRecordScreen({
   const [record, setRecord] = useState<MovementRecord | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
   const [options, setOptions] = useState<Options | null>(null);
+  const [originFolios, setOriginFolios] = useState<{ originType: string; items: OriginFolioOption[] }>({
+    originType: "",
+    items: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -171,6 +184,33 @@ export function MovementRecordScreen({
     })();
   }, [editable, tenantId, usesParties]);
 
+  useEffect(() => {
+    if (!editable || form.originType === "interno") {
+      return;
+    }
+    const originType = form.originType;
+    let cancelled = false;
+    void (async () => {
+      const result = await requestAll<OriginFolioOption>(
+        `/api/t/${tenantId}/inventory/origin-folios?originType=${encodeURIComponent(originType)}`,
+        "No se pudieron leer los folios de origen.",
+      );
+      if (cancelled) {
+        return;
+      }
+      if (!result.ok) {
+        setOriginFolios({ originType, items: [] });
+        setError(result.message);
+        return;
+      }
+      setError(null);
+      setOriginFolios({ originType, items: result.data });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [editable, form.originType, tenantId]);
+
   function change(values: Partial<Form>) {
     setForm((current) => ({ ...current, ...values }));
   }
@@ -193,6 +233,10 @@ export function MovementRecordScreen({
   async function save() {
     if (!form.warehouseId || !form.reasonId || form.lines.some((line) => !line.productId)) {
       setError("Elige almacén, razón y producto en cada partida.");
+      return;
+    }
+    if (form.originType !== "interno" && !form.originFolio) {
+      setError("Elige el folio de origen.");
       return;
     }
     setPending(true);
@@ -359,16 +403,23 @@ export function MovementRecordScreen({
               label: labelOf(value),
             }))}
             value={form.originType}
-            onChange={(value) => change({ originType: value ?? "interno" })}
+            onChange={(value) => change({ originType: value ?? "interno", originFolio: "" })}
             allowDeselect={false}
           />
           {form.originType === "interno" ? null : (
-            <TextInput
+            <Select
               label="Folio de origen"
-              placeholder="OS-000001"
-              value={form.originFolio}
-              onChange={(event) => change({ originFolio: event.currentTarget.value })}
+              placeholder="Elige un folio"
+              data={folioOptions(
+                originFolios.originType === form.originType ? originFolios.items : [],
+                form.originFolio,
+              )}
+              value={form.originFolio || null}
+              onChange={(value) => change({ originFolio: value ?? "" })}
+              searchable
               required
+              allowDeselect={false}
+              nothingFoundMessage="No hay folios de ese origen."
             />
           )}
           <Text fw={600}>Partidas</Text>

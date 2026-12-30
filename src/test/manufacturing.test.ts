@@ -14,6 +14,7 @@ import { POST as seriesPost } from "@/app/api/t/[tenantId]/folio-series/route";
 import { POST as movementConfirmPost } from "@/app/api/t/[tenantId]/inventory/movements/[id]/confirm/route";
 import { POST as movementVoidPost } from "@/app/api/t/[tenantId]/inventory/movements/[id]/void/route";
 import { POST as movementsPost } from "@/app/api/t/[tenantId]/inventory/movements/route";
+import { GET as originFoliosGet } from "@/app/api/t/[tenantId]/inventory/origin-folios/route";
 import { GET as reasonsGet } from "@/app/api/t/[tenantId]/inventory/reasons/route";
 import { PUT as warehouseUsersPut } from "@/app/api/t/[tenantId]/inventory/warehouses/[id]/users/route";
 import { POST as warehousesPost } from "@/app/api/t/[tenantId]/inventory/warehouses/route";
@@ -1439,6 +1440,17 @@ describe("fabricaciones", () => {
     await expect(listConfirmed(adminB)).rejects.toMatchObject({ status: 403 });
     expect((await call(ordersGet, adminB)).status).toBe(403);
     expect(await setModule(adminB, "manufacturing", "activo")).toBe(200);
+  });
+
+  it("folios de origen: Almacén lista los de Fabricaciones sin permiso de ese módulo", async () => {
+    const order = await createOrder();
+    const listed = await call<{ items: Array<{ id: string; folio: string }> }>(originFoliosGet, almacen, {
+      query: "originType=manufacturing&limit=100",
+    });
+    expect(listed.status).toBe(200);
+    expect(listed.body.items.some((item) => item.folio === order.folio)).toBe(true);
+    expect((await call(ordersGet, almacen)).status).toBe(403);
+    expect((await call(originFoliosGet, tecnico, { query: "originType=manufacturing" })).status).toBe(403);
   });
 
   it("aislamiento: sin permiso, otra empresa, pestaña ajena y sucursal no asignada", async () => {
