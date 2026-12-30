@@ -13,6 +13,8 @@ export type CatalogItemRef = {
   lotTracked: boolean;
   unitId: string;
   unitCode: string;
+  classificationId: string;
+  manufacturable: boolean;
 };
 
 export async function getActiveItem(
@@ -31,12 +33,16 @@ export async function getActiveItem(
     lot_tracked: boolean;
     unit_id: string;
     unit_code: string;
+    classification_id: string;
+    manufacturable: boolean;
     status: string;
     tenant_id: string;
   }>(sql`
-    select i.id, i.tenant_id, i.sku, i.name, i.item_type, i.lot_tracked, i.unit_id, u.code as unit_code, i.status
+    select i.id, i.tenant_id, i.sku, i.name, i.item_type, i.lot_tracked, i.unit_id, u.code as unit_code,
+           i.classification_id, c.manufacturable, i.status
     from catalog_items i
     join catalog_units u on u.id = i.unit_id
+    join catalog_classifications c on c.id = i.classification_id
     where i.id = ${itemId}::uuid
   `);
   const row = rows[0];
@@ -52,6 +58,8 @@ export async function getActiveItem(
     lotTracked: row.lot_tracked,
     unitId: row.unit_id,
     unitCode: row.unit_code,
+    classificationId: row.classification_id,
+    manufacturable: row.manufacturable,
   };
 }
 

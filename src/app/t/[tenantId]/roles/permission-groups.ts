@@ -19,7 +19,7 @@ export const PERMISSION_MODULE_ORDER = [
 export const PERMISSION_MODULE_LABELS: Record<(typeof PERMISSION_MODULE_ORDER)[number], string> = {
   core: "Núcleo",
   partners: "Terceros",
-  catalog: "Catálogo",
+  catalog: "Productos/Servicios",
   inventory: "Almacén",
   field_service: "Servicio técnico",
   repairs: "Reparaciones",

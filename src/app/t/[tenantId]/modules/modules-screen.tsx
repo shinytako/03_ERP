@@ -10,7 +10,7 @@ import { StandardTable } from "@/core/shell/standard-table";
 const MODULE_LABELS: Record<string, string> = {
   core: "Núcleo",
   partners: "Terceros",
-  catalog: "Catálogo",
+  catalog: "Productos/Servicios",
   inventory: "Almacén",
   field_service: "Servicio técnico",
   repairs: "Reparaciones",

@@ -17,6 +17,10 @@ type CatalogItem = {
   unitId: string;
   unitCode: string;
   lotTracked: boolean;
+  classificationId: string;
+  classificationCode: string;
+  classificationName: string;
+  manufacturable: boolean;
   status: string;
 };
 
@@ -27,17 +31,27 @@ type UnitItem = {
   status: string;
 };
 
+type ClassificationItem = {
+  id: string;
+  code: string;
+  name: string;
+  manufacturable: boolean;
+  status: string;
+};
+
 export function CatalogScreen({ tenantId }: { tenantId: string }) {
   const router = useRouter();
   const { session } = useShell();
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [units, setUnits] = useState<UnitItem[]>([]);
+  const [classifications, setClassifications] = useState<ClassificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
   const [sku, setSku] = useState("");
   const [name, setName] = useState("");
   const [itemType, setItemType] = useState<string | null>("producto");
   const [unitId, setUnitId] = useState<string | null>(null);
+  const [classificationId, setClassificationId] = useState<string | null>(null);
   const [lotTracked, setLotTracked] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -47,9 +61,10 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
   };
 
   const load = useCallback(async () => {
-    const [itemsResponse, unitsResponse] = await Promise.all([
+    const [itemsResponse, unitsResponse, classificationsResponse] = await Promise.all([
       fetch(`/api/t/${tenantId}/catalog`),
       fetch(`/api/t/${tenantId}/catalog/units`),
+      fetch(`/api/t/${tenantId}/catalog/classifications`),
     ]);
     const itemsPayload = (await itemsResponse.json()) as {
       items?: CatalogItem[];
@@ -59,12 +74,20 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
       items?: UnitItem[];
       error?: { message?: string; request_id?: string };
     };
+    const classificationsPayload = (await classificationsResponse.json()) as {
+      items?: ClassificationItem[];
+      error?: { message?: string; request_id?: string };
+    };
     if (!itemsResponse.ok) {
-      setError(trackingMessage(itemsPayload, "No se pudo leer el catálogo."));
+      setError(trackingMessage(itemsPayload, "No se pudo leer el padrón de productos y servicios."));
       return;
     }
     if (!unitsResponse.ok) {
       setError(trackingMessage(unitsPayload, "No se pudieron leer las unidades."));
+      return;
+    }
+    if (!classificationsResponse.ok) {
+      setError(trackingMessage(classificationsPayload, "No se pudieron leer las clasificaciones."));
       return;
     }
     setError(null);
@@ -72,6 +95,11 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
     const activeUnits = (unitsPayload.items ?? []).filter((unit) => unit.status === "activa");
     setUnits(activeUnits);
     setUnitId((current) => current ?? activeUnits[0]?.id ?? null);
+    const activeClassifications = (classificationsPayload.items ?? []).filter(
+      (classification) => classification.status === "activa",
+    );
+    setClassifications(activeClassifications);
+    setClassificationId((current) => current ?? activeClassifications[0]?.id ?? null);
   }, [tenantId]);
 
   useEffect(() => {
@@ -92,6 +120,7 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
         itemType,
         unitId,
         lotTracked: itemType === "servicio" ? false : lotTracked,
+        classificationId,
       }),
     });
     const payload = (await response.json()) as CatalogItem & {
@@ -99,7 +128,7 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
     };
     setPending(false);
     if (!response.ok) {
-      setError(trackingMessage(payload, "No se pudo guardar el artículo."));
+      setError(trackingMessage(payload, "No se pudo guardar el producto o servicio."));
       return;
     }
     setOpened(false);
@@ -118,7 +147,11 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
 
   if (!moduleActive) {
     return (
-      <ScreenFrame permission="catalog.items.read" title="Catálogo" error="Ese módulo no está activo.">
+      <ScreenFrame
+        permission="catalog.items.read"
+        title="Productos/Servicios"
+        error="Ese módulo no está activo."
+      >
         {null}
       </ScreenFrame>
     );
@@ -127,26 +160,34 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
   return (
     <ScreenFrame
       permission="catalog.items.read"
-      title="Catálogo"
+      title="Productos/Servicios"
       error={error}
       actions={
         <>
           <Button variant="default" onClick={() => router.push(`/t/${tenantId}/catalog/units`)}>
             Unidades
           </Button>
+          <Button
+            variant="default"
+            onClick={() => router.push(`/t/${tenantId}/catalog/classifications`)}
+          >
+            Clasificaciones
+          </Button>
           {canImport ? (
             <Button variant="default" onClick={() => router.push(`/t/${tenantId}/catalog/import`)}>
               Importar
             </Button>
           ) : null}
-          {canDraft ? <Button onClick={() => setOpened(true)}>Nuevo artículo</Button> : null}
+          {canDraft ? (
+            <Button onClick={() => setOpened(true)}>Nuevo producto/servicio</Button>
+          ) : null}
         </>
       }
     >
       <StandardTable
         rows={items}
         rowKey={(item) => item.id}
-        emptyLabel="No hay artículos."
+        emptyLabel="No hay productos ni servicios."
         columns={[
           { key: "sku", header: "SKU", render: (item) => item.sku },
           { key: "name", header: "Nombre", render: (item) => item.name },
@@ -156,7 +197,12 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
             render: (item) => (item.itemType === "producto" ? "Producto" : "Servicio"),
           },
           { key: "unit", header: "Unidad", render: (item) => item.unitCode },
-          { key: "lot", header: "Lote", render: (item) => (item.lotTracked ? "Sí" : "No") },
+          { key: "lot", header: "Manejo de lote", render: (item) => (item.lotTracked ? "Sí" : "No") },
+          {
+            key: "classification",
+            header: "Clasificación",
+            render: (item) => item.classificationCode,
+          },
           { key: "status", header: "Estado", render: (item) => item.status },
           {
             key: "open",
@@ -172,7 +218,7 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
       <RecordDialog
         opened={opened}
         onClose={() => setOpened(false)}
-        title="Nuevo artículo"
+        title="Nuevo producto/servicio"
         actions={
           <>
             <Button variant="default" onClick={() => setOpened(false)}>
@@ -185,7 +231,11 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
         }
       >
         <TextInput label="SKU" value={sku} onChange={(event) => setSku(event.currentTarget.value)} />
-        <TextInput label="Nombre" value={name} onChange={(event) => setName(event.currentTarget.value)} />
+        <TextInput
+          label="Nombre del producto/servicio"
+          value={name}
+          onChange={(event) => setName(event.currentTarget.value)}
+        />
         <Select
           label="Tipo"
           data={[
@@ -209,10 +259,20 @@ export function CatalogScreen({ tenantId }: { tenantId: string }) {
           allowDeselect={false}
         />
         <Checkbox
-          label="Control por lote"
+          label="Manejo de lote"
           checked={itemType === "servicio" ? false : lotTracked}
           disabled={itemType === "servicio"}
           onChange={(event) => setLotTracked(event.currentTarget.checked)}
+        />
+        <Select
+          label="Clasificación"
+          data={classifications.map((classification) => ({
+            value: classification.id,
+            label: `${classification.code} · ${classification.name}`,
+          }))}
+          value={classificationId}
+          onChange={setClassificationId}
+          allowDeselect={false}
         />
       </RecordDialog>
     </ScreenFrame>

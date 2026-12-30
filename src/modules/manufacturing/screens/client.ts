@@ -7,6 +7,7 @@ export type ProductOption = {
   name: string;
   unitCode: string;
   itemType: string;
+  manufacturable: boolean;
   status: string;
 };
 

@@ -9,6 +9,7 @@ import { ModuleRegistryService } from "@/core/modules/registry";
 import { InventoryService } from "@/modules/inventory/public";
 import { CATALOG_MODULE_KEY } from "../manifest";
 import { normalizeSku } from "../normalize";
+import { requireActiveClassification } from "./classifications";
 import { requireActiveUnit } from "./units";
 
 export type CatalogItemRecord = {
@@ -19,6 +20,10 @@ export type CatalogItemRecord = {
   unitId: string;
   unitCode: string;
   lotTracked: boolean;
+  classificationId: string;
+  classificationCode: string;
+  classificationName: string;
+  manufacturable: boolean;
   status: string;
 };
 
@@ -30,6 +35,10 @@ type ItemRow = {
   unit_id: string;
   unit_code: string;
   lot_tracked: boolean;
+  classification_id: string;
+  classification_code: string;
+  classification_name: string;
+  manufacturable: boolean;
   status: string;
 };
 
@@ -42,6 +51,10 @@ function mapItem(row: ItemRow): CatalogItemRecord {
     unitId: row.unit_id,
     unitCode: row.unit_code,
     lotTracked: row.lot_tracked,
+    classificationId: row.classification_id,
+    classificationCode: row.classification_code,
+    classificationName: row.classification_name,
+    manufacturable: row.manufacturable,
     status: row.status,
   };
 }
@@ -54,14 +67,17 @@ async function requireCatalogActive(tx: TenantTx, context: TenantContext): Promi
 
 async function loadItem(tx: TenantTx, context: TenantContext, itemId: string): Promise<ItemRow> {
   const rows = await tx.execute<ItemRow>(sql`
-    select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked, i.status
+    select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked,
+           i.classification_id, c.code as classification_code, c.name as classification_name,
+           c.manufacturable, i.status
     from catalog_items i
     join catalog_units u on u.id = i.unit_id
+    join catalog_classifications c on c.id = i.classification_id
     where i.tenant_id = ${context.tenantId}::uuid and i.id = ${itemId}::uuid
   `);
   const row = rows[0];
   if (!row) {
-    throw new AppError(404, "not_found", "El artículo no existe.");
+    throw new AppError(404, "not_found", "El producto o servicio no existe.");
   }
   return row;
 }
@@ -100,17 +116,23 @@ export async function listItems(
   await requireCatalogActive(tx, context);
   const rows = input.cursor
     ? await tx.execute<ItemRow>(sql`
-        select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked, i.status
+        select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked,
+               i.classification_id, c.code as classification_code, c.name as classification_name,
+               c.manufacturable, i.status
         from catalog_items i
         join catalog_units u on u.id = i.unit_id
+        join catalog_classifications c on c.id = i.classification_id
         where i.tenant_id = ${context.tenantId}::uuid and i.id > ${input.cursor}::uuid
         order by i.id
         limit ${input.limit + 1}
       `)
     : await tx.execute<ItemRow>(sql`
-        select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked, i.status
+        select i.id, i.sku, i.name, i.item_type, i.unit_id, u.code as unit_code, i.lot_tracked,
+               i.classification_id, c.code as classification_code, c.name as classification_name,
+               c.manufacturable, i.status
         from catalog_items i
         join catalog_units u on u.id = i.unit_id
+        join catalog_classifications c on c.id = i.classification_id
         where i.tenant_id = ${context.tenantId}::uuid
         order by i.id
         limit ${input.limit + 1}
@@ -139,6 +161,7 @@ export async function createItem(
     itemType: string;
     unitId: string;
     lotTracked: boolean;
+    classificationId: string;
   },
 ): Promise<CatalogItemRecord> {
   await requireCatalogActive(tx, context);
@@ -152,12 +175,16 @@ export async function createItem(
   if (!input.unitId) {
     throw new AppError(400, "bad_request", "La unidad de medida es obligatoria.");
   }
+  if (!input.classificationId) {
+    throw new AppError(400, "bad_request", "La clasificación es obligatoria.");
+  }
   await requireActiveUnit(tx, context, input.unitId);
+  await requireActiveClassification(tx, context, input.classificationId);
   const id = uuidv7();
   try {
     await tx.execute(sql`
       insert into catalog_items (
-        id, tenant_id, sku, name, item_type, unit_id, lot_tracked, status,
+        id, tenant_id, sku, name, item_type, unit_id, lot_tracked, classification_id, status,
         created_by, created_at, updated_by, updated_at
       ) values (
         ${id}::uuid,
@@ -167,6 +194,7 @@ export async function createItem(
         ${itemType},
         ${input.unitId}::uuid,
         ${lotTracked},
+        ${input.classificationId}::uuid,
         'borrador',
         ${context.userId}::uuid,
         now(),
@@ -184,7 +212,7 @@ export async function createItem(
     action: "catalog_item.created",
     entity: "catalog_item",
     entityId: id,
-    metadata: { sku, itemType, lotTracked },
+    metadata: { sku, itemType, lotTracked, classificationId: input.classificationId },
   });
   return getItem(tx, context, id);
 }
@@ -199,6 +227,7 @@ export async function updateDraftItem(
     itemType?: string;
     unitId?: string;
     lotTracked?: boolean;
+    classificationId?: string;
   },
 ): Promise<CatalogItemRecord> {
   await requireCatalogActive(tx, context);
@@ -217,7 +246,9 @@ export async function updateDraftItem(
     input.lotTracked === undefined ? current.lot_tracked : input.lotTracked,
   );
   const unitId = input.unitId ?? current.unit_id;
+  const classificationId = input.classificationId ?? current.classification_id;
   await requireActiveUnit(tx, context, unitId);
+  await requireActiveClassification(tx, context, classificationId);
   try {
     await tx.execute(sql`
       update catalog_items
@@ -226,6 +257,7 @@ export async function updateDraftItem(
           item_type = ${itemType},
           unit_id = ${unitId}::uuid,
           lot_tracked = ${lotTracked},
+          classification_id = ${classificationId}::uuid,
           updated_by = ${context.userId}::uuid,
           updated_at = now()
       where tenant_id = ${context.tenantId}::uuid and id = ${itemId}::uuid
@@ -254,6 +286,7 @@ export async function correctConfirmedItem(
     sku?: string;
     itemType?: string;
     lotTracked?: boolean;
+    classificationId?: string;
   },
 ): Promise<CatalogItemRecord> {
   await requireCatalogActive(tx, context);
@@ -269,6 +302,9 @@ export async function correctConfirmedItem(
   }
   if (input.lotTracked !== undefined && input.lotTracked !== current.lot_tracked) {
     throw new AppError(409, "conflict", "El control por lote de un artículo confirmado no cambia.");
+  }
+  if (input.classificationId !== undefined && input.classificationId !== current.classification_id) {
+    throw new AppError(409, "conflict", "La clasificación de un artículo confirmado no cambia.");
   }
   const name = input.name === undefined ? current.name : requireName(input.name);
   const unitId = input.unitId ?? current.unit_id;
@@ -311,6 +347,7 @@ export async function confirmItem(
   }
   requireLot(requireItemType(current.item_type), current.lot_tracked);
   await requireActiveUnit(tx, context, current.unit_id);
+  await requireActiveClassification(tx, context, current.classification_id);
   await tx.execute(sql`
     update catalog_items
     set status = 'confirmado',

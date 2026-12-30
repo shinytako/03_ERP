@@ -298,6 +298,13 @@ async function prepareOrder(tx: TenantTx, context: TenantContext, input: OrderIn
   const requested = acceptQuantity(input.requestedQuantity);
   const notes = optionalText(input.notes);
   const product = await requireProduct(tx, context, input.productId);
+  if (!product.manufacturable) {
+    throw new AppError(
+      400,
+      "bad_request",
+      `${product.sku} pertenece a una clasificación que no permite fabricación.`,
+    );
+  }
   return {
     productId: product.id,
     requested,
@@ -382,6 +389,13 @@ export async function confirmOrder(
 ): Promise<OrderRecord> {
   const order = await lockDraftOrder(tx, context, id, "confirmar");
   const product = await requireProduct(tx, context, order.product_id);
+  if (!product.manufacturable) {
+    throw new AppError(
+      400,
+      "bad_request",
+      `${product.sku} pertenece a una clasificación que no permite fabricación.`,
+    );
+  }
   const lines = await freezeLines(tx, context, "order", order.id, product.id);
   if (lines.length === 0) {
     throw new AppError(400, "bad_request", "Agrega al menos un insumo previsto para confirmar la orden.");

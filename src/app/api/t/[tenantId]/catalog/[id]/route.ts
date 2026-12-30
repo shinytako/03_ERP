@@ -15,6 +15,7 @@ const patchSchema = z.object({
   itemType: z.string().optional(),
   unitId: z.string().uuid().optional(),
   lotTracked: z.boolean().optional(),
+  classificationId: z.string().uuid().optional(),
 });
 
 export async function GET(

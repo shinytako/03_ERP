@@ -6,6 +6,11 @@ import { POST as discardPost } from "@/app/api/t/[tenantId]/catalog/[id]/discard
 import { POST as voidPost } from "@/app/api/t/[tenantId]/catalog/[id]/void/route";
 import { GET as itemGet, PATCH as itemPatch } from "@/app/api/t/[tenantId]/catalog/[id]/route";
 import { GET as catalogGet, POST as catalogPost } from "@/app/api/t/[tenantId]/catalog/route";
+import { PATCH as classificationPatch } from "@/app/api/t/[tenantId]/catalog/classifications/[id]/route";
+import {
+  GET as classificationsGet,
+  POST as classificationsPost,
+} from "@/app/api/t/[tenantId]/catalog/classifications/route";
 import { PATCH as unitPatch } from "@/app/api/t/[tenantId]/catalog/units/[id]/route";
 import { GET as unitsGet, POST as unitsPost } from "@/app/api/t/[tenantId]/catalog/units/route";
 import { POST as roleCreatePost } from "@/app/api/t/[tenantId]/roles/route";
@@ -38,6 +43,13 @@ type ReadySession = {
 };
 
 type UnitItem = { id: string; code: string; name: string; status: string };
+type ClassificationItem = {
+  id: string;
+  code: string;
+  name: string;
+  manufacturable: boolean;
+  status: string;
+};
 
 async function loginAndMaybeChange(input: {
   rfc: string;
@@ -170,6 +182,23 @@ function unitId(units: UnitItem[], code: string): string {
   return found?.id ?? "";
 }
 
+async function listClassifications(session: ReadySession): Promise<ClassificationItem[]> {
+  const response = await classificationsGet(
+    new Request(`https://localhost/api/t/${session.tenantId}/catalog/classifications`, {
+      headers: { cookie: `__Host-erp_session=${session.sessionId}` },
+    }),
+    { params: Promise.resolve({ tenantId: session.tenantId }) },
+  );
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { items: ClassificationItem[] }).items;
+}
+
+function classificationId(items: ClassificationItem[], code: string): string {
+  const found = items.find((item) => item.code === code);
+  expect(found).toBeTruthy();
+  return found?.id ?? "";
+}
+
 describe("catálogo", () => {
   const sqlApp = appSql();
   const sqlMigrator = migratorSql();
@@ -178,6 +207,7 @@ describe("catálogo", () => {
   let captura: ReadySession;
   let caller: ReadySession;
   let unitsA: UnitItem[] = [];
+  let classificationsA: ClassificationItem[] = [];
 
   beforeAll(async () => {
     adminA = await createReadyAdmin("CTA", "admincta");
@@ -185,6 +215,7 @@ describe("catálogo", () => {
     await activateCatalog(adminA);
     await activateCatalog(adminB);
     unitsA = await listUnits(adminA);
+    classificationsA = await listClassifications(adminA);
 
     const roles = await sqlMigrator<{ id: string }[]>`
       select id from roles where tenant_id = ${adminA.tenantId}::uuid and code = 'captura'
@@ -284,36 +315,44 @@ describe("catálogo", () => {
     await closeValkey();
   });
 
-  it("FORCE ROW LEVEL SECURITY está activo en catalog_items y catalog_units", async () => {
+  it("FORCE ROW LEVEL SECURITY está activo en catalog_items, catalog_units y catalog_classifications", async () => {
     const rows = await sqlApp<{ relname: string; relforcerowsecurity: boolean; relrowsecurity: boolean }[]>`
       select c.relname, c.relrowsecurity, c.relforcerowsecurity
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relname in ('catalog_items', 'catalog_units')
+      where n.nspname = 'public' and c.relname in ('catalog_items', 'catalog_units', 'catalog_classifications')
     `;
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     for (const row of rows) {
       expect(row.relrowsecurity).toBe(true);
       expect(row.relforcerowsecurity).toBe(true);
     }
   });
 
-  it("al activar Catálogo siembra PZA, KG, LT y SERV; reactivar no duplica", async () => {
+  it("al activar Productos/Servicios siembra unidades y GEN; reactivar no duplica", async () => {
     const first = await listUnits(adminA);
     expect(first.map((unit) => unit.code).sort()).toEqual(["KG", "LT", "PZA", "SERV"]);
     expect(first.every((unit) => unit.status === "activa")).toBe(true);
+    const firstClassifications = await listClassifications(adminA);
+    expect(firstClassifications.map((item) => item.code)).toEqual(["GEN"]);
+    expect(firstClassifications[0]?.manufacturable).toBe(true);
     await deactivateCatalog(adminA);
     await activateCatalog(adminA);
     const second = await listUnits(adminA);
     expect(second).toHaveLength(4);
     expect(second.map((unit) => unit.code).sort()).toEqual(["KG", "LT", "PZA", "SERV"]);
+    const secondClassifications = await listClassifications(adminA);
+    expect(secondClassifications).toHaveLength(1);
+    expect(secondClassifications[0]?.code).toBe("GEN");
     unitsA = second;
+    classificationsA = secondClassifications;
   });
 
   it("cubre alta, rechazo de servicio con lote, confirmación, corrección, descarte y anulación", async () => {
     const pza = unitId(unitsA, "PZA");
     const kg = unitId(unitsA, "KG");
     const serv = unitId(unitsA, "SERV");
+    const gen = classificationId(classificationsA, "GEN");
 
     const withLot = await catalogPost(
       new Request(`https://localhost/api/t/${adminA.tenantId}/catalog`, {
@@ -325,6 +364,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: pza,
           lotTracked: true,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -345,6 +385,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: kg,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -361,6 +402,7 @@ describe("catálogo", () => {
           itemType: "servicio",
           unitId: serv,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -378,6 +420,7 @@ describe("catálogo", () => {
           itemType: "servicio",
           unitId: serv,
           lotTracked: true,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -499,6 +542,36 @@ describe("catálogo", () => {
     );
     expect(lotChange.status).toBe(409);
 
+    const classificationChange = await itemPatch(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/${withLotBody.id}`, {
+        method: "PATCH",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({ classificationId: gen, name: "Producto con lote corregido" }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId, id: withLotBody.id }) },
+    );
+    expect(classificationChange.status).toBe(200);
+
+    const otherClassification = await classificationsPost(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/classifications`, {
+        method: "POST",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({ code: "INS", name: "Insumo", manufacturable: false }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId }) },
+    );
+    expect(otherClassification.status).toBe(200);
+    const ins = ((await otherClassification.json()) as { id: string }).id;
+    const classificationLocked = await itemPatch(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/${withLotBody.id}`, {
+        method: "PATCH",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({ classificationId: ins, name: "Producto con lote corregido" }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId, id: withLotBody.id }) },
+    );
+    expect(classificationLocked.status).toBe(409);
+
     const capturaCorrect = await itemPatch(
       new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/${withLotBody.id}`, {
         method: "PATCH",
@@ -542,6 +615,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: pza,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -576,6 +650,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: pza,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -602,6 +677,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: pza,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -659,6 +735,7 @@ describe("catálogo", () => {
 
   it("bloquea sin permiso, otra empresa, pestaña ajena y catalog.units.manage", async () => {
     const pza = unitId(await listUnits(adminA), "PZA");
+    const gen = classificationId(await listClassifications(adminA), "GEN");
     const created = await catalogPost(
       new Request(`https://localhost/api/t/${adminA.tenantId}/catalog`, {
         method: "POST",
@@ -669,6 +746,7 @@ describe("catálogo", () => {
           itemType: "producto",
           unitId: pza,
           lotTracked: false,
+          classificationId: gen,
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -718,9 +796,65 @@ describe("catálogo", () => {
       expect(items.every((row) => row.tenant_id === adminA.tenantId)).toBe(true);
       const units = await tx<{ tenant_id: string }[]>`select tenant_id from catalog_units`;
       expect(units.every((row) => row.tenant_id === adminA.tenantId)).toBe(true);
+      const classifications = await tx<{ tenant_id: string }[]>`select tenant_id from catalog_classifications`;
+      expect(classifications.every((row) => row.tenant_id === adminA.tenantId)).toBe(true);
     });
 
     await expect(sqlApp`delete from catalog_items`).rejects.toThrow();
     await expect(sqlApp`delete from catalog_units`).rejects.toThrow();
+    await expect(sqlApp`delete from catalog_classifications`).rejects.toThrow();
+  });
+
+  it("alta de clasificación, selector de fabricación y rechazo sin clasificación", async () => {
+    const pza = unitId(await listUnits(adminA), "PZA");
+    const created = await classificationsPost(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/classifications`, {
+        method: "POST",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({ code: "pt", name: "Producto terminado", manufacturable: true }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId }) },
+    );
+    expect(created.status).toBe(200);
+    const createdBody = (await created.json()) as ClassificationItem;
+    expect(createdBody.code).toBe("PT");
+    expect(createdBody.manufacturable).toBe(true);
+
+    const capturaDenied = await classificationsPost(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/classifications`, {
+        method: "POST",
+        headers: authHeaders(captura),
+        body: JSON.stringify({ code: "MP", name: "Materia prima", manufacturable: false }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId }) },
+    );
+    expect(capturaDenied.status).toBe(403);
+
+    const updated = await classificationPatch(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog/classifications/${createdBody.id}`, {
+        method: "PATCH",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({ name: "Terminado", manufacturable: false }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId, id: createdBody.id }) },
+    );
+    expect(updated.status).toBe(200);
+    expect(((await updated.json()) as ClassificationItem).manufacturable).toBe(false);
+
+    const missing = await catalogPost(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/catalog`, {
+        method: "POST",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({
+          sku: "SIN-CLAS",
+          name: "Sin clasificación",
+          itemType: "producto",
+          unitId: pza,
+          lotTracked: false,
+        }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId }) },
+    );
+    expect(missing.status).toBe(400);
   });
 });

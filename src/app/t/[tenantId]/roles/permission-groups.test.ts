@@ -19,7 +19,7 @@ describe("agrupación de permisos por módulo", () => {
     expect(groups.map((group) => group.label)).toEqual([
       "Núcleo",
       "Terceros",
-      "Catálogo",
+      "Productos/Servicios",
       "Almacén",
     ]);
     expect(groups[0]?.items.map((item) => item.code)).toEqual([

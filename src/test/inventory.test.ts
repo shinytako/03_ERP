@@ -3,6 +3,7 @@ import { POST as branchPost } from "@/app/api/t/[tenantId]/branches/route";
 import { POST as itemConfirmPost } from "@/app/api/t/[tenantId]/catalog/[id]/confirm/route";
 import { POST as itemVoidPost } from "@/app/api/t/[tenantId]/catalog/[id]/void/route";
 import { POST as catalogPost } from "@/app/api/t/[tenantId]/catalog/route";
+import { GET as classificationsGet } from "@/app/api/t/[tenantId]/catalog/classifications/route";
 import { GET as unitsGet } from "@/app/api/t/[tenantId]/catalog/units/route";
 import { POST as seriesPost } from "@/app/api/t/[tenantId]/folio-series/route";
 import { GET as kardexGet } from "@/app/api/t/[tenantId]/inventory/kardex/route";
@@ -262,6 +263,10 @@ describe("almacén", () => {
   async function createItem(itemType: "producto" | "servicio", lotTracked = false): Promise<string> {
     skuCounter += 1;
     const units = await call<{ items: Array<{ id: string; code: string }> }>(unitsGet, admin);
+    const classifications = await call<{ items: Array<{ id: string; code: string }> }>(
+      classificationsGet,
+      admin,
+    );
     const created = await call<{ id: string }>(catalogPost, admin, {
       body: {
         sku: `INV-${skuCounter}`,
@@ -269,6 +274,7 @@ describe("almacén", () => {
         itemType,
         unitId: units.body.items.find((unit) => unit.code === "PZA")?.id,
         lotTracked,
+        classificationId: classifications.body.items.find((item) => item.code === "GEN")?.id,
       },
     });
     expect(created.status).toBe(200);

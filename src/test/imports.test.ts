@@ -195,7 +195,7 @@ function partnersFileFromBytes(bytes: Buffer, name = "terceros.xlsx"): File {
 
 function catalogFile(rows: Array<Array<string | number | null>>, name = "catalogo.xlsx"): File {
   const bytes = buildXlsx({
-    rows: [["SKU", "Nombre", "Tipo", "Código de unidad", "Lote"], ...rows],
+    rows: [["SKU", "Nombre", "Tipo", "Código de unidad", "Lote", "Código de clasificación"], ...rows],
   });
   return new File([new Uint8Array(bytes)], name, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -325,8 +325,8 @@ describe("importación xlsx", () => {
   it("lee celdas numéricas como texto y rechaza xls, zip bomb, macros y vínculos", async () => {
     const numeric = buildXlsx({
       rows: [
-        ["SKU", "Nombre", "Tipo", "Código de unidad", "Lote"],
-        [1001, "Tornillo", "Producto", "PZA", "No"],
+        ["SKU", "Nombre", "Tipo", "Código de unidad", "Lote", "Código de clasificación"],
+        [1001, "Tornillo", "Producto", "PZA", "No", "GEN"],
       ],
     });
     const parsed = await runImportWorker(numeric);
@@ -530,8 +530,8 @@ describe("importación xlsx", () => {
   it("catálogo: archivo limpio confirma y errores de SKU, unidad o lote rechazan", async () => {
     const operation = uuidv7();
     const rows = [
-      ["SKU-IMP-1", "Tornillo", "Producto", "PZA", "No"],
-      ["SKU-IMP-2", "Consulta", "Servicio", "SERV", "No"],
+      ["SKU-IMP-1", "Tornillo", "Producto", "PZA", "No", "GEN"],
+      ["SKU-IMP-2", "Consulta", "Servicio", "SERV", "No", "GEN"],
     ];
     const clean = await postImport(adminA, "catalog", catalogFile(rows), operation);
     expect(clean.status).toBe(200);
@@ -582,14 +582,15 @@ describe("importación xlsx", () => {
       select count(*)::text as count from catalog_items where tenant_id = ${adminA.tenantId}::uuid
     `;
     for (const rows of [
-      [["", "Sin SKU", "Producto", "PZA", "No"]],
+      [["", "Sin SKU", "Producto", "PZA", "No", "GEN"]],
       [
-        ["SKU-DUP", "Uno", "Producto", "PZA", "No"],
-        ["SKU-DUP", "Dos", "Producto", "PZA", "No"],
+        ["SKU-DUP", "Uno", "Producto", "PZA", "No", "GEN"],
+        ["SKU-DUP", "Dos", "Producto", "PZA", "No", "GEN"],
       ],
-      [["SKU-NOUN", "X", "Producto", "NOEXISTE", "No"]],
-      [["SKU-INA", "Z", "Producto", "TMP", "No"]],
-      [["SKU-SERV", "Y", "Servicio", "SERV", "Sí"]],
+      [["SKU-NOUN", "X", "Producto", "NOEXISTE", "No", "GEN"]],
+      [["SKU-INA", "Z", "Producto", "TMP", "No", "GEN"]],
+      [["SKU-SERV", "Y", "Servicio", "SERV", "Sí", "GEN"]],
+      [["SKU-NOCL", "W", "Producto", "PZA", "No", "NOEXISTE"]],
     ] as Array<Array<Array<string>>>) {
       const rejected = await postImport(adminA, "catalog", catalogFile(rows), uuidv7());
       expect(rejected.status).toBe(400);

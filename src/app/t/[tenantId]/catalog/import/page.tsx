@@ -12,7 +12,7 @@ export default async function CatalogImportPage({
     <ImportScreen
       tenantId={tenantId}
       moduleKey="catalog"
-      title="Importar catálogo"
+      title="Importar productos/servicios"
       permission="catalog.items.import"
     />
   );
