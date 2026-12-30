@@ -1,20 +1,40 @@
 "use client";
 
-import { Button, Select, Text, TextInput } from "@mantine/core";
+import { Button, Text, TextInput } from "@mantine/core";
 import { useCallback, useEffect, useState } from "react";
 import { trackingMessage } from "@/core/shell/errors";
 import { ScreenFrame } from "@/core/shell/screen-frame";
 import { useShell } from "@/core/shell/shell-context";
 import { RecordDialog, StandardRecord } from "@/core/shell/standard-record";
+import {
+  EMPTY_PARTY_FORM,
+  PartyFields,
+  genericRfcForOrigin,
+  partyFormFromRecord,
+  partyPayload,
+  type PartyFormState,
+} from "./party-fields";
 
 type PartyDetail = {
   id: string;
   displayName: string;
   personType: string;
+  origin: string;
   rfc: string;
   rfcSource: string;
   genericRfc: boolean;
   status: string;
+  street: string | null;
+  exteriorNumber: string | null;
+  interiorNumber: string | null;
+  neighborhood: string | null;
+  municipality: string | null;
+  state: string | null;
+  country: string | null;
+  postalCode: string | null;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
 };
 
 function newOperationId(): string {
@@ -24,12 +44,9 @@ function newOperationId(): string {
 export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; partyId: string }) {
   const { session } = useShell();
   const [party, setParty] = useState<PartyDetail | null>(null);
-  const [displayName, setDisplayName] = useState("");
-  const [personType, setPersonType] = useState<string | null>("moral");
-  const [rfc, setRfc] = useState("");
+  const [form, setForm] = useState<PartyFormState>(EMPTY_PARTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [emptyRfcOpen, setEmptyRfcOpen] = useState(false);
-  const [originOpen, setOriginOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
@@ -50,9 +67,7 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
     }
     setError(null);
     setParty(payload);
-    setDisplayName(payload.displayName);
-    setPersonType(payload.personType);
-    setRfc(payload.rfc);
+    setForm(partyFormFromRecord(payload));
   }, [partyId, tenantId]);
 
   useEffect(() => {
@@ -61,18 +76,13 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
     })();
   }, [load]);
 
-  async function saveDraft(genericOrigin?: "nacional" | "extranjero") {
+  async function saveParty(genericOrigin?: "nacional" | "extranjero") {
     setPending(true);
     setError(null);
     const response = await fetch(`/api/t/${tenantId}/parties/${partyId}`, {
       method: "PATCH",
       headers: mutationHeaders,
-      body: JSON.stringify({
-        displayName,
-        personType,
-        rfc: rfc.trim() ? rfc : null,
-        genericOrigin: genericOrigin ?? null,
-      }),
+      body: JSON.stringify(partyPayload(form, genericOrigin)),
     });
     const payload = (await response.json()) as PartyDetail & {
       error?: { message?: string; request_id?: string };
@@ -83,8 +93,19 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
       return;
     }
     setEmptyRfcOpen(false);
-    setOriginOpen(false);
     await load();
+  }
+
+  function startSave() {
+    if (!form.origin) {
+      setError("Indica si el tercero es nacional o extranjero.");
+      return;
+    }
+    if (!form.rfc.trim()) {
+      setEmptyRfcOpen(true);
+      return;
+    }
+    void saveParty();
   }
 
   async function postAction(path: string, body: Record<string, unknown>) {
@@ -112,6 +133,7 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
   const canConfirm = session.permissions.includes("partners.parties.confirm");
   const canDiscard = session.permissions.includes("partners.parties.discard");
   const canVoid = session.permissions.includes("partners.parties.void");
+  const canSave = (isDraft && canDraft) || (isConfirmed && canEdit);
 
   return (
     <ScreenFrame permission="partners.parties.read" title="Ficha de tercero" error={error}>
@@ -119,30 +141,9 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
         <StandardRecord
           actions={
             <>
-              {isDraft && canDraft ? (
-                <Button
-                  loading={pending}
-                  onClick={() => {
-                    if (!rfc.trim()) {
-                      setEmptyRfcOpen(true);
-                      return;
-                    }
-                    void saveDraft();
-                  }}
-                >
+              {canSave ? (
+                <Button loading={pending} onClick={startSave}>
                   Guardar
-                </Button>
-              ) : null}
-              {isConfirmed && canEdit && party.rfcSource === "capturado" ? (
-                <Button
-                  loading={pending}
-                  onClick={() =>
-                    void postAction("rfc", {
-                      rfc,
-                    })
-                  }
-                >
-                  Corregir RFC
                 </Button>
               ) : null}
               {isDraft && canConfirm ? (
@@ -170,29 +171,7 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
             </>
           }
         >
-          <TextInput
-            label="Nombre o razón social"
-            value={displayName}
-            disabled={!isDraft}
-            onChange={(event) => setDisplayName(event.currentTarget.value)}
-          />
-          <Select
-            label="Tipo de persona"
-            data={[
-              { value: "fisica", label: "Física" },
-              { value: "moral", label: "Moral" },
-            ]}
-            value={personType}
-            disabled={!isDraft}
-            onChange={setPersonType}
-            allowDeselect={false}
-          />
-          <TextInput
-            label="RFC"
-            value={rfc}
-            disabled={!isDraft && !(isConfirmed && canEdit && party.rfcSource === "capturado")}
-            onChange={(event) => setRfc(event.currentTarget.value)}
-          />
+          <PartyFields form={form} disabled={!canSave} onChange={setForm} />
           <Text>Estado: {party.status}</Text>
           {party.genericRfc ? <Text>RFC genérico</Text> : null}
         </StandardRecord>
@@ -207,37 +186,18 @@ export function PartyRecordScreen({ tenantId, partyId }: { tenantId: string; par
               Cancelar
             </Button>
             <Button
-              onClick={() => {
-                setEmptyRfcOpen(false);
-                setOriginOpen(true);
-              }}
+              loading={pending}
+              onClick={() =>
+                void saveParty(form.origin === "extranjero" ? "extranjero" : "nacional")
+              }
             >
-              Continuar
+              Confirmar RFC genérico
             </Button>
           </>
         }
       >
-        El RFC no está lleno. Si continúas, el sistema ingresará el RFC genérico.
-      </RecordDialog>
-      <RecordDialog
-        opened={originOpen}
-        onClose={() => setOriginOpen(false)}
-        title="Origen del tercero"
-        actions={
-          <>
-            <Button variant="default" onClick={() => setOriginOpen(false)}>
-              Cancelar
-            </Button>
-            <Button loading={pending} onClick={() => void saveDraft("nacional")}>
-              Nacional
-            </Button>
-            <Button loading={pending} onClick={() => void saveDraft("extranjero")}>
-              Extranjero
-            </Button>
-          </>
-        }
-      >
-        ¿El tercero es nacional o extranjero?
+        El RFC no está lleno. Si confirmas, el sistema usará el RFC genérico{" "}
+        {form.origin === "extranjero" ? "extranjero" : "nacional"} {genericRfcForOrigin(form.origin)}.
       </RecordDialog>
       <RecordDialog
         opened={voidOpen}

@@ -317,7 +317,7 @@ describe("servicio técnico", () => {
   async function createParty(session = admin): Promise<string> {
     counter += 1;
     const created = await call<{ id: string }>(partiesPost, session, {
-      body: { displayName: `Cliente ${counter}`, personType: "moral", rfc: testRfc("CLI") },
+      body: { displayName: `Cliente ${counter}`, personType: "moral", origin: "nacional", rfc: testRfc("CLI") },
     });
     expect(created.status).toBe(200);
     expect((await act(partyConfirmPost, created.body.id, {}, session)).status).toBe(200);
@@ -716,7 +716,7 @@ describe("servicio técnico", () => {
     expect(await status({ lines: [{ itemId: await createItem("servicio"), quantity: "0.000001" }] })).toBe(200);
 
     const unconfirmed = await call<{ id: string }>(partiesPost, admin, {
-      body: { displayName: "Sin confirmar", personType: "moral", rfc: testRfc("SIN") },
+      body: { displayName: "Sin confirmar", personType: "moral", origin: "nacional", rfc: testRfc("SIN") },
     });
     expect(await status({ partyId: unconfirmed.body.id })).toBe(404);
 

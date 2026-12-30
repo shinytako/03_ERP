@@ -7,12 +7,32 @@ export function officialTemplate(moduleKey: ImportModuleKey): { fileName: string
       fileName: "plantilla-terceros.xlsx",
       bytes: buildXlsx({
         sheetName: "Datos",
-        rows: [["Nombre o razón social", "Tipo de persona", "RFC"]],
+        rows: [
+          [
+            "RFC",
+            "Nombre",
+            "Tipo de persona",
+            "Tipo",
+            "Calle",
+            "Número exterior",
+            "Número interior",
+            "Colonia",
+            "Municipio",
+            "Estado",
+            "País",
+            "CP",
+            "Email",
+            "Teléfono",
+            "WhatsApp",
+          ],
+        ],
         extraSheets: [
           {
             name: "Instrucciones",
             rows: [
-              ["Usa esta plantilla. El RFC es obligatorio. El RFC genérico no se asigna en el archivo."],
+              [
+                "Usa esta plantilla. RFC, Nombre, Tipo de persona y Tipo son obligatorios. Tipo es Nacional o Extranjero. El RFC genérico no se asigna en el archivo. El resto de columnas es opcional.",
+              ],
             ],
           },
         ],

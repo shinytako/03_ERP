@@ -274,15 +274,28 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Cliente Capturado",
           personType: "moral",
+          origin: "nacional",
           rfc: capturedRfc.toLowerCase(),
+          street: "Reforma",
+          email: "cliente@example.com",
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
     );
     expect(created.status).toBe(200);
-    const createdBody = (await created.json()) as { id: string; rfc: string; status: string };
+    const createdBody = (await created.json()) as {
+      id: string;
+      rfc: string;
+      status: string;
+      street: string | null;
+      email: string | null;
+      origin: string;
+    };
     expect(createdBody.rfc).toBe(capturedRfc);
     expect(createdBody.status).toBe("borrador");
+    expect(createdBody.origin).toBe("nacional");
+    expect(createdBody.street).toBe("Reforma");
+    expect(createdBody.email).toBe("cliente@example.com");
 
     const national = await partiesPost(
       new Request(`https://localhost/api/t/${adminA.tenantId}/parties`, {
@@ -291,6 +304,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Ocasional Nacional",
           personType: "fisica",
+          origin: "nacional",
           rfc: null,
           genericOrigin: "nacional",
         }),
@@ -309,6 +323,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Ocasional Extranjero",
           personType: "moral",
+          origin: "extranjero",
           genericOrigin: "extranjero",
         }),
       }),
@@ -324,6 +339,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Otro Extranjero",
           personType: "fisica",
+          origin: "extranjero",
           genericOrigin: "extranjero",
         }),
       }),
@@ -338,6 +354,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Duplicado",
           personType: "moral",
+          origin: "nacional",
           rfc: capturedRfc,
         }),
       }),
@@ -352,6 +369,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Sin RFC",
           personType: "moral",
+          origin: "nacional",
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
@@ -379,6 +397,43 @@ describe("terceros", () => {
     );
     expect(confirmed.status).toBe(200);
     expect(((await confirmed.json()) as { status: string }).status).toBe("confirmado");
+
+    const capturaEdit = await partyPatch(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/parties/${createdBody.id}`, {
+        method: "PATCH",
+        headers: authHeaders(captura),
+        body: JSON.stringify({ displayName: "Captura no edita confirmado" }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId, id: createdBody.id }) },
+    );
+    expect(capturaEdit.status).toBe(403);
+
+    const edited = await partyPatch(
+      new Request(`https://localhost/api/t/${adminA.tenantId}/parties/${createdBody.id}`, {
+        method: "PATCH",
+        headers: authHeaders(adminA),
+        body: JSON.stringify({
+          displayName: "Cliente Editado",
+          street: "Juárez",
+          phone: "5550001111",
+          whatsapp: "5550002222",
+        }),
+      }),
+      { params: Promise.resolve({ tenantId: adminA.tenantId, id: createdBody.id }) },
+    );
+    expect(edited.status).toBe(200);
+    const editedBody = (await edited.json()) as {
+      displayName: string;
+      street: string | null;
+      phone: string | null;
+      whatsapp: string | null;
+      status: string;
+    };
+    expect(editedBody.status).toBe("confirmado");
+    expect(editedBody.displayName).toBe("Cliente Editado");
+    expect(editedBody.street).toBe("Juárez");
+    expect(editedBody.phone).toBe("5550001111");
+    expect(editedBody.whatsapp).toBe("5550002222");
 
     const replay = await confirmPost(
       new Request(`https://localhost/api/t/${adminA.tenantId}/parties/${createdBody.id}/confirm`, {
@@ -443,6 +498,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Para descartar",
           personType: "moral",
+          origin: "nacional",
           rfc: partyRfc("PTA", "EF3"),
         }),
       }),
@@ -518,6 +574,7 @@ describe("terceros", () => {
         body: JSON.stringify({
           displayName: "Aislado",
           personType: "moral",
+          origin: "nacional",
           rfc: partyRfc("PTA", "GH4"),
         }),
       }),

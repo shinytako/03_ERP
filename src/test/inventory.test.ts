@@ -573,7 +573,7 @@ describe("almacén", () => {
   it("tercero opcional: solo uno confirmado", async () => {
     const product = await createItem("producto");
     const party = await call<{ id: string }>(partiesPost, admin, {
-      body: { displayName: "Proveedor Uno", personType: "moral", rfc: testRfc("PRV") },
+      body: { displayName: "Proveedor Uno", personType: "moral", origin: "nacional", rfc: testRfc("PRV") },
     });
     expect(party.status).toBe(200);
     const lines = [{ productId: product, quantity: "1", unitCost: "1" }];
