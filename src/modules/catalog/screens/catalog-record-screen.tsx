@@ -15,6 +15,10 @@ type CatalogDetail = {
   unitId: string;
   unitCode: string;
   lotTracked: boolean;
+  classificationId: string;
+  classificationCode: string;
+  classificationName: string;
+  manufacturable: boolean;
   status: string;
 };
 
@@ -22,6 +26,14 @@ type UnitItem = {
   id: string;
   code: string;
   name: string;
+  status: string;
+};
+
+type ClassificationItem = {
+  id: string;
+  code: string;
+  name: string;
+  manufacturable: boolean;
   status: string;
 };
 
@@ -33,10 +45,12 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
   const { session } = useShell();
   const [item, setItem] = useState<CatalogDetail | null>(null);
   const [units, setUnits] = useState<UnitItem[]>([]);
+  const [classifications, setClassifications] = useState<ClassificationItem[]>([]);
   const [sku, setSku] = useState("");
   const [name, setName] = useState("");
   const [itemType, setItemType] = useState<string | null>("producto");
   const [unitId, setUnitId] = useState<string | null>(null);
+  const [classificationId, setClassificationId] = useState<string | null>(null);
   const [lotTracked, setLotTracked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -49,9 +63,10 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
   };
 
   const load = useCallback(async () => {
-    const [itemResponse, unitsResponse] = await Promise.all([
+    const [itemResponse, unitsResponse, classificationsResponse] = await Promise.all([
       fetch(`/api/t/${tenantId}/catalog/${itemId}`),
       fetch(`/api/t/${tenantId}/catalog/units`),
+      fetch(`/api/t/${tenantId}/catalog/classifications`),
     ]);
     const payload = (await itemResponse.json()) as CatalogDetail & {
       error?: { message?: string; request_id?: string };
@@ -60,12 +75,20 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
       items?: UnitItem[];
       error?: { message?: string; request_id?: string };
     };
+    const classificationsPayload = (await classificationsResponse.json()) as {
+      items?: ClassificationItem[];
+      error?: { message?: string; request_id?: string };
+    };
     if (!itemResponse.ok) {
-      setError(trackingMessage(payload, "No se pudo leer el artículo."));
+      setError(trackingMessage(payload, "No se pudo leer el producto o servicio."));
       return;
     }
     if (!unitsResponse.ok) {
       setError(trackingMessage(unitsPayload, "No se pudieron leer las unidades."));
+      return;
+    }
+    if (!classificationsResponse.ok) {
+      setError(trackingMessage(classificationsPayload, "No se pudieron leer las clasificaciones."));
       return;
     }
     setError(null);
@@ -74,8 +97,15 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
     setName(payload.name);
     setItemType(payload.itemType);
     setUnitId(payload.unitId);
+    setClassificationId(payload.classificationId);
     setLotTracked(payload.lotTracked);
     setUnits((unitsPayload.items ?? []).filter((unit) => unit.status === "activa" || unit.id === payload.unitId));
+    setClassifications(
+      (classificationsPayload.items ?? []).filter(
+        (classification) =>
+          classification.status === "activa" || classification.id === payload.classificationId,
+      ),
+    );
   }, [itemId, tenantId]);
 
   useEffect(() => {
@@ -96,12 +126,13 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
         itemType,
         unitId,
         lotTracked: itemType === "servicio" ? false : lotTracked,
+        classificationId,
       }),
     });
     const payload = (await response.json()) as { error?: { message?: string; request_id?: string } };
     setPending(false);
     if (!response.ok) {
-      setError(trackingMessage(payload, "No se pudo guardar el artículo."));
+      setError(trackingMessage(payload, "No se pudo guardar el producto o servicio."));
       return;
     }
     await load();
@@ -118,7 +149,7 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
     const payload = (await response.json()) as { error?: { message?: string; request_id?: string } };
     setPending(false);
     if (!response.ok) {
-      setError(trackingMessage(payload, "No se pudo corregir el artículo."));
+      setError(trackingMessage(payload, "No se pudo corregir el producto o servicio."));
       return;
     }
     await load();
@@ -149,9 +180,12 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
   const canConfirm = session.permissions.includes("catalog.items.confirm");
   const canDiscard = session.permissions.includes("catalog.items.discard");
   const canVoid = session.permissions.includes("catalog.items.void");
+  const selectedClassification = classifications.find(
+    (classification) => classification.id === classificationId,
+  );
 
   return (
-    <ScreenFrame permission="catalog.items.read" title="Ficha de artículo" error={error}>
+    <ScreenFrame permission="catalog.items.read" title="Ficha de producto/servicio" error={error}>
       {item ? (
         <StandardRecord
           actions={
@@ -198,7 +232,7 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
             onChange={(event) => setSku(event.currentTarget.value)}
           />
           <TextInput
-            label="Nombre"
+            label="Nombre del producto/servicio"
             value={name}
             disabled={!isDraft && !(isConfirmed && canEdit)}
             onChange={(event) => setName(event.currentTarget.value)}
@@ -228,18 +262,32 @@ export function CatalogRecordScreen({ tenantId, itemId }: { tenantId: string; it
             allowDeselect={false}
           />
           <Checkbox
-            label="Control por lote"
+            label="Manejo de lote"
             checked={itemType === "servicio" ? false : lotTracked}
             disabled={!isDraft || itemType === "servicio"}
             onChange={(event) => setLotTracked(event.currentTarget.checked)}
           />
+          <Select
+            label="Clasificación"
+            data={classifications.map((classification) => ({
+              value: classification.id,
+              label: `${classification.code} · ${classification.name}`,
+            }))}
+            value={classificationId}
+            disabled={!isDraft}
+            onChange={setClassificationId}
+            allowDeselect={false}
+          />
+          <Text>
+            Permite fabricación: {selectedClassification?.manufacturable ?? item.manufacturable ? "Sí" : "No"}
+          </Text>
           <Text>Estado: {item.status}</Text>
         </StandardRecord>
       ) : null}
       <RecordDialog
         opened={voidOpen}
         onClose={() => setVoidOpen(false)}
-        title="Anular artículo"
+        title="Anular producto/servicio"
         actions={
           <>
             <Button variant="default" onClick={() => setVoidOpen(false)}>

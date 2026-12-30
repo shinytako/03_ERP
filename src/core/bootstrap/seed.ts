@@ -31,6 +31,7 @@ export const ADMIN_PERMISSIONS = [
   "catalog.items.void",
   "catalog.items.import",
   "catalog.units.manage",
+  "catalog.classifications.manage",
   "inventory.warehouses.read",
   "inventory.warehouses.manage",
   "inventory.reasons.read",

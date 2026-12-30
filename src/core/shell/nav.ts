@@ -66,7 +66,7 @@ export const SHELL_NAV: ShellNavItem[] = [
   },
   {
     href: (tenantId) => `/t/${tenantId}/catalog`,
-    label: "Catálogo",
+    label: "Productos/Servicios",
     permission: "catalog.items.read",
     moduleKey: "catalog",
   },

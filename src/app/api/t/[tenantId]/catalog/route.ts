@@ -11,6 +11,7 @@ const createSchema = z.object({
   itemType: z.string(),
   unitId: z.string().uuid(),
   lotTracked: z.boolean(),
+  classificationId: z.string().uuid(),
 });
 
 export async function GET(

@@ -3,6 +3,7 @@ import { runInTenantTx } from "@/core/db/tx";
 import { handleRoute, jsonOk } from "@/core/http/handler";
 import { readTenantRequest } from "@/core/http/tenant-api";
 import { listModules, updateModule } from "@/core/master/modules";
+import { seedCatalogClassifications } from "@/modules/catalog/services/classifications";
 import { seedCatalogUnits } from "@/modules/catalog/services/units";
 import { seedMovementReasons } from "@/modules/inventory/services/reasons";
 
@@ -52,6 +53,7 @@ export async function PATCH(
         const result = await updateModule(tx, txContext, body);
         if (body.moduleKey === "catalog" && body.status === "activo") {
           await seedCatalogUnits(tx, txContext);
+          await seedCatalogClassifications(tx, txContext);
         }
         if (body.moduleKey === "inventory" && body.status === "activo") {
           await seedMovementReasons(tx, txContext);

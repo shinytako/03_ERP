@@ -43,12 +43,14 @@ export function officialTemplate(moduleKey: ImportModuleKey): { fileName: string
     fileName: "plantilla-catalogo.xlsx",
     bytes: buildXlsx({
       sheetName: "Datos",
-      rows: [["SKU", "Nombre", "Tipo", "Código de unidad", "Lote"]],
+      rows: [["SKU", "Nombre", "Tipo", "Código de unidad", "Lote", "Código de clasificación"]],
       extraSheets: [
         {
           name: "Instrucciones",
           rows: [
-            ["Usa esta plantilla. La unidad debe existir y estar activa. Un servicio solo acepta lote No."],
+            [
+              "Usa esta plantilla. La unidad y la clasificación deben existir y estar activas. Un servicio solo acepta lote No.",
+            ],
           ],
         },
       ],

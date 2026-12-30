@@ -257,13 +257,13 @@ export function OrderRecordScreen({
           <Select
             label="Producto por fabricar"
             data={productChoices(
-              products,
+              products.filter((item) => item.manufacturable),
               form.productId,
               record ? productText(record.sku, record.productName) : undefined,
             )}
             value={form.productId}
             onChange={(value) => change({ productId: value })}
-            nothingFoundMessage="No hay productos confirmados."
+            nothingFoundMessage="No hay productos cuya clasificación permita fabricación."
             searchable
             required
           />

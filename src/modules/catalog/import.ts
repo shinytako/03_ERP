@@ -6,7 +6,7 @@ import { ModuleRegistryService } from "@/core/modules/registry";
 import type { ImportRowError, ParsedSheet } from "@/core/import/types";
 import { isRowEmpty } from "@/core/import/cell-text";
 import { CATALOG_MODULE_KEY } from "./manifest";
-import { normalizeSku, normalizeUnitCode } from "./normalize";
+import { normalizeClassificationCode, normalizeSku, normalizeUnitCode } from "./normalize";
 
 const catalogRowSchema = z.object({
   sku: z.string().min(1),
@@ -14,9 +14,17 @@ const catalogRowSchema = z.object({
   itemType: z.enum(["producto", "servicio"]),
   unitCode: z.string().min(1),
   lotTracked: z.boolean(),
+  classificationCode: z.string().min(1),
 });
 
-const HEADERS = ["sku", "nombre", "tipo", "código de unidad", "lote"] as const;
+const HEADERS = [
+  "sku",
+  "nombre",
+  "tipo",
+  "código de unidad",
+  "lote",
+  "código de clasificación",
+] as const;
 
 export type CatalogImportRow = {
   row: number;
@@ -25,6 +33,7 @@ export type CatalogImportRow = {
   itemType: "producto" | "servicio";
   unitCode: string;
   lotTracked: boolean;
+  classificationCode: string;
 };
 
 function headerIndex(header: Array<string | null>, expected: string): number {
@@ -64,14 +73,23 @@ export function validateCatalogSheet(sheet: ParsedSheet): {
   const typeIdx = headerIndex(header, HEADERS[2]);
   const unitIdx = headerIndex(header, HEADERS[3]);
   const lotIdx = headerIndex(header, HEADERS[4]);
-  if (skuIdx < 0 || nameIdx < 0 || typeIdx < 0 || unitIdx < 0 || lotIdx < 0) {
+  const classificationIdx = headerIndex(header, HEADERS[5]);
+  if (
+    skuIdx < 0 ||
+    nameIdx < 0 ||
+    typeIdx < 0 ||
+    unitIdx < 0 ||
+    lotIdx < 0 ||
+    classificationIdx < 0
+  ) {
     return {
       rows: [],
       errors: [
         {
           row: 1,
           code: "headers",
-          message: "La plantilla debe traer SKU, Nombre, Tipo, Código de unidad y Lote.",
+          message:
+            "La plantilla debe traer SKU, Nombre, Tipo, Código de unidad, Lote y Código de clasificación.",
         },
       ],
     };
@@ -89,6 +107,7 @@ export function validateCatalogSheet(sheet: ParsedSheet): {
     const itemType = parseItemType(raw[typeIdx] ?? null);
     const unitCode = normalizeUnitCode(raw[unitIdx] ?? "");
     const lotTracked = parseLot(raw[lotIdx] ?? null);
+    const classificationCode = normalizeClassificationCode(raw[classificationIdx] ?? "");
 
     if (!sku) {
       errors.push({
@@ -142,6 +161,14 @@ export function validateCatalogSheet(sheet: ParsedSheet): {
         message: "El lote debe ser Sí o No.",
       });
     }
+    if (!classificationCode) {
+      errors.push({
+        row: rowNumber,
+        column: "Código de clasificación",
+        code: "required",
+        message: "El código de clasificación es obligatorio.",
+      });
+    }
     if (itemType === "servicio" && lotTracked === true) {
       errors.push({
         row: rowNumber,
@@ -150,13 +177,22 @@ export function validateCatalogSheet(sheet: ParsedSheet): {
         message: "Un servicio solo acepta lote No.",
       });
     }
-    if (sku && name && itemType && unitCode && lotTracked !== null && !(itemType === "servicio" && lotTracked)) {
+    if (
+      sku &&
+      name &&
+      itemType &&
+      unitCode &&
+      lotTracked !== null &&
+      classificationCode &&
+      !(itemType === "servicio" && lotTracked)
+    ) {
       const parsed = catalogRowSchema.safeParse({
         sku,
         name,
         itemType,
         unitCode,
         lotTracked,
+        classificationCode,
       });
       if (!parsed.success) {
         errors.push({
@@ -165,7 +201,15 @@ export function validateCatalogSheet(sheet: ParsedSheet): {
           message: "La fila no cumple el esquema de la plantilla.",
         });
       } else {
-        rows.push({ row: rowNumber, sku, name, itemType, unitCode, lotTracked });
+        rows.push({
+          row: rowNumber,
+          sku,
+          name,
+          itemType,
+          unitCode,
+          lotTracked,
+          classificationCode,
+        });
       }
     }
   });
@@ -216,6 +260,26 @@ export async function validateCatalogAgainstDb(
         message: "La unidad no está activa.",
       });
     }
+    const classification = await tx.execute<{ id: string; status: string }>(sql`
+      select id, status from catalog_classifications
+      where tenant_id = ${context.tenantId}::uuid and code = ${row.classificationCode}
+      limit 1
+    `);
+    if (!classification[0]) {
+      errors.push({
+        row: row.row,
+        column: "Código de clasificación",
+        code: "missing_classification",
+        message: "La clasificación no existe en esta empresa.",
+      });
+    } else if (classification[0].status !== "activa") {
+      errors.push({
+        row: row.row,
+        column: "Código de clasificación",
+        code: "inactive_classification",
+        message: "La clasificación no está activa.",
+      });
+    }
   }
   return errors;
 }
@@ -235,10 +299,21 @@ export async function insertImportedItems(
     if (!unitId) {
       throw new Error("La unidad dejó de estar disponible.");
     }
+    const classification = await tx.execute<{ id: string }>(sql`
+      select id from catalog_classifications
+      where tenant_id = ${context.tenantId}::uuid
+        and code = ${row.classificationCode}
+        and status = 'activa'
+      limit 1
+    `);
+    const classificationId = classification[0]?.id;
+    if (!classificationId) {
+      throw new Error("La clasificación dejó de estar disponible.");
+    }
     const id = uuidv7();
     await tx.execute(sql`
       insert into catalog_items (
-        id, tenant_id, sku, name, item_type, unit_id, lot_tracked, status,
+        id, tenant_id, sku, name, item_type, unit_id, lot_tracked, classification_id, status,
         created_by, created_at, updated_by, updated_at
       ) values (
         ${id}::uuid,
@@ -248,6 +323,7 @@ export async function insertImportedItems(
         ${row.itemType},
         ${unitId}::uuid,
         ${row.lotTracked},
+        ${classificationId}::uuid,
         'confirmado',
         ${context.userId}::uuid,
         now(),

@@ -7,4 +7,5 @@ export const CATALOG_PERMISSIONS = [
   "catalog.items.void",
   "catalog.items.import",
   "catalog.units.manage",
+  "catalog.classifications.manage",
 ] as const;

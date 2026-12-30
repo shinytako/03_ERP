@@ -6,3 +6,7 @@ export const CATALOG_SEED_UNITS = [
   { code: "LT", name: "Litro" },
   { code: "SERV", name: "Servicio" },
 ] as const;
+
+export const CATALOG_SEED_CLASSIFICATIONS = [
+  { code: "GEN", name: "General", manufacturable: true },
+] as const;

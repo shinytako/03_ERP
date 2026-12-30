@@ -6,6 +6,8 @@ import { POST as itemConfirmPost } from "@/app/api/t/[tenantId]/catalog/[id]/con
 import { PATCH as itemPatch } from "@/app/api/t/[tenantId]/catalog/[id]/route";
 import { POST as itemVoidPost } from "@/app/api/t/[tenantId]/catalog/[id]/void/route";
 import { POST as catalogPost } from "@/app/api/t/[tenantId]/catalog/route";
+import { GET as classificationsGet } from "@/app/api/t/[tenantId]/catalog/classifications/route";
+import { POST as classificationsPost } from "@/app/api/t/[tenantId]/catalog/classifications/route";
 import { GET as unitsGet } from "@/app/api/t/[tenantId]/catalog/units/route";
 import { PATCH as seriesPatch } from "@/app/api/t/[tenantId]/folio-series/[id]/route";
 import { POST as seriesPost } from "@/app/api/t/[tenantId]/folio-series/route";
@@ -288,6 +290,10 @@ describe("fabricaciones", () => {
   ): Promise<string> {
     counter += 1;
     const session = options.session ?? admin;
+    const classifications = await call<{ items: Array<{ id: string; code: string }> }>(
+      classificationsGet,
+      session === admin ? admin : session,
+    );
     const created = await call<{ id: string }>(catalogPost, session, {
       body: {
         sku: `MF-${counter}`,
@@ -295,6 +301,7 @@ describe("fabricaciones", () => {
         itemType,
         unitId: (session === admin ? units : await unitsOf(session)).get("PZA"),
         lotTracked: options.lotTracked ?? false,
+        classificationId: classifications.body.items.find((item) => item.code === "GEN")?.id,
       },
     });
     expect(created.status).toBe(200);
@@ -813,6 +820,24 @@ describe("fabricaciones", () => {
 
     const service = await createItem("servicio");
     expect(await status({ productId: service })).toBe(400);
+    const blockedClass = await call<{ id: string }>(classificationsPost, admin, {
+      body: { code: "INS", name: "Insumo", manufacturable: false },
+    });
+    expect(blockedClass.status).toBe(200);
+    const blockedUnits = await call<{ items: Array<{ id: string; code: string }> }>(unitsGet, admin);
+    const blockedItem = await call<{ id: string }>(catalogPost, admin, {
+      body: {
+        sku: "MF-NOFAB",
+        name: "No fabricable",
+        itemType: "producto",
+        unitId: blockedUnits.body.items.find((unit) => unit.code === "PZA")?.id,
+        lotTracked: false,
+        classificationId: blockedClass.body.id,
+      },
+    });
+    expect(blockedItem.status).toBe(200);
+    expect((await act(itemConfirmPost, blockedItem.body.id)).status).toBe(200);
+    expect(await status({ productId: blockedItem.body.id })).toBe(400);
     expect(await status({ lines: [line(service, "1")] })).toBe(400);
     expect(await status({ lines: [line(input1, "1"), line(input1.toUpperCase(), "2")] })).toBe(400);
     expect(await status({ lines: [line(product, "1")] })).toBe(400);

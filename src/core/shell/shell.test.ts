@@ -36,12 +36,12 @@ describe("forma compartida", () => {
     expect(
       visibleNav(["core.session.use", "catalog.items.read"], [
         { moduleKey: "catalog", status: "inactivo" },
-      ]).some((item) => item.label === "Catálogo"),
+      ]).some((item) => item.label === "Productos/Servicios"),
     ).toBe(false);
     expect(
       visibleNav(["core.session.use", "catalog.items.read"], [
         { moduleKey: "catalog", status: "activo" },
-      ]).some((item) => item.label === "Catálogo"),
+      ]).some((item) => item.label === "Productos/Servicios"),
     ).toBe(true);
   });
 

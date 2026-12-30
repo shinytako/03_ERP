@@ -75,7 +75,7 @@ describe("RLS y privilegios", () => {
           'role_permissions','user_roles','user_branches','tenant_modules',
           'tenant_settings','audit_logs','platform_audit_logs',
           'folio_series','idempotency_keys','parties',
-          'catalog_items','catalog_units','import_files',
+          'catalog_items','catalog_units','catalog_classifications','import_files',
           'warehouses','user_warehouses','movement_reasons','inventory_lots',
           'inventory_movements','inventory_movement_lines','inventory_balances','inventory_kardex',
           'service_orders','service_order_lines','service_order_assignments',
@@ -86,7 +86,7 @@ describe("RLS y privilegios", () => {
           'manufacturing_reports','manufacturing_report_lines'
         )
     `;
-    expect(rows.length).toBe(44);
+    expect(rows.length).toBe(45);
     for (const row of rows) {
       expect(row.relrowsecurity).toBe(true);
       expect(row.relforcerowsecurity).toBe(true);
