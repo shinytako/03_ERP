@@ -1,0 +1,15 @@
+export const REPAIRS_PERMISSIONS = [
+  "repairs.orders.read",
+  "repairs.orders.draft",
+  "repairs.orders.confirm",
+  "repairs.orders.discard",
+  "repairs.orders.void",
+  "repairs.reports.read",
+  "repairs.reports.draft",
+  "repairs.reports.confirm",
+  "repairs.reports.discard",
+  "repairs.reports.void",
+  "repairs.deliveries.confirm",
+  "repairs.deliveries.void",
+  "repairs.reconciliation.read",
+] as const;

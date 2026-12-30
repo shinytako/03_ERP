@@ -1,0 +1,18 @@
+---
+description: Semver, ramas vX.Y.Z, main protegido y merge solo con autorizacion de Luis
+alwaysApply: true
+---
+
+# Versionado y GitHub
+
+`main` es la version autorizada del ERP. El remoto es `shinytako/03_ERP`.
+
+- No trabajar, commitear ni pushear en `main`.
+- Cada entrega usa una rama `vX.Y.Z` creada desde `main` actualizado. Una sola rama de version activa, salvo que Luis pida otra.
+- Un PR autorizado a `main` = un salto de version. Varios commits en la rama no suben la version otra vez.
+- PATCH: correccion. MINOR: funcion compatible. MAJOR: cambio incompatible.
+- Poner esa version en `package.json` en la rama, antes del PR.
+- Abrir el PR y esperar. Fusionar solo con autorizacion explicita de Luis, por ejemplo `autorizo el merge de v1.1.0`.
+- Despues del merge: tag `vX.Y.Z` y GitHub Release. No reescribir tags publicados.
+- No crear archivos `.md` nuevos. Registrar la entrega en el PR y el Release.
+- No commitear `.env.local` ni secretos.

@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp_dev_only
+      POSTGRES_DB: erp
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8.0
+    ports:
+      - "6379:6379"
+    command: ["valkey-server", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Almacenamiento S3-compatible solo para desarrollo local.
+  # No elige SeaweedFS ni MinIO como producto de despliegue (000A §12, 000B §8).
+  seaweedfs:
+    image: chrislusf/seaweedfs:3.97
+    ports:
+      - "8333:8333"
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -filer
+      - -s3
+      - -s3.port=8333
+      - -s3.ip.bind=0.0.0.0
+      - -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: erp_s3_dev
+      AWS_SECRET_ACCESS_KEY: erp_s3_dev_only
+      S3_BUCKET: erp-dev
+    volumes:
+      - seaweed_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q HTTP/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+  seaweed_data:

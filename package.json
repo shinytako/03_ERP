@@ -1,0 +1,65 @@
+{
+  "name": "erp-modular",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24 <25",
+    "pnpm": ">=10 <11"
+  },
+  "scripts": {
+    "dev": "pnpm build:worker && next dev --port 3000 --hostname 0.0.0.0",
+    "build:worker": "node scripts/build-import-worker.mjs",
+    "build": "pnpm build:worker && next build",
+    "start": "next start --port 3000 --hostname 0.0.0.0",
+    "db:migrate": "node --env-file=.env.local src/core/cli/migrate.ts",
+    "cli:bootstrap": "node --env-file=.env.local src/core/cli/bootstrap.ts",
+    "cli:platform": "node --env-file=.env.local src/core/cli/platform.ts",
+    "jobs:cleanup-idempotency": "node --env-file=.env.local src/jobs/run.ts",
+    "jobs:cleanup": "node --env-file=.env.local src/jobs/run.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "depcruise": "depcruise src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1196.0",
+    "@aws-sdk/s3-request-presigner": "3.1196.0",
+    "@mantine/core": "9.9.1",
+    "@mantine/hooks": "9.9.1",
+    "argon2": "0.45.3",
+    "decimal.js": "10.6.0",
+    "drizzle-orm": "0.45.4",
+    "get-nonce": "1.0.1",
+    "ioredis": "5.11.1",
+    "next": "16.5.3",
+    "pino": "10.4.0",
+    "postgres": "3.4.11",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "read-excel-file": "9.3.32",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "dependency-cruiser": "18.9.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
+    "postcss": "8.5.35",
+    "postcss-preset-mantine": "1.18.0",
+    "postcss-simple-vars": "7.0.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "argon2",
+      "esbuild"
+    ]
+  }
+}
