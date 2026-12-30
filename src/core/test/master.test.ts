@@ -167,14 +167,40 @@ describe("módulo maestro", () => {
         body: JSON.stringify({
           legalName: "Empresa MMA Editada",
           tradeName: "MMA",
-          address: "Calle 1",
+          street: "Calle 1",
+          exteriorNumber: "100",
+          interiorNumber: "2",
+          neighborhood: "Centro",
+          municipality: "Monterrey",
+          state: "Nuevo León",
+          country: "México",
+          postalCode: "64000",
         }),
       }),
       { params: Promise.resolve({ tenantId: adminA.tenantId }) },
     );
     expect(patched.status).toBe(200);
-    const company = (await patched.json()) as { legalName: string; rfc: string };
+    const company = (await patched.json()) as {
+      legalName: string;
+      rfc: string;
+      street: string | null;
+      exteriorNumber: string | null;
+      interiorNumber: string | null;
+      neighborhood: string | null;
+      municipality: string | null;
+      state: string | null;
+      country: string | null;
+      postalCode: string | null;
+    };
     expect(company.legalName).toBe("Empresa MMA Editada");
+    expect(company.street).toBe("Calle 1");
+    expect(company.exteriorNumber).toBe("100");
+    expect(company.interiorNumber).toBe("2");
+    expect(company.neighborhood).toBe("Centro");
+    expect(company.municipality).toBe("Monterrey");
+    expect(company.state).toBe("Nuevo León");
+    expect(company.country).toBe("México");
+    expect(company.postalCode).toBe("64000");
 
     const createdBranch = await branchCreatePost(
       new Request(`https://localhost/api/t/${adminA.tenantId}/branches`, {
