@@ -18,6 +18,7 @@ import {
   GET as movementsGet,
   POST as movementsPost,
 } from "@/app/api/t/[tenantId]/inventory/movements/route";
+import { GET as originFoliosGet } from "@/app/api/t/[tenantId]/inventory/origin-folios/route";
 import { PATCH as reasonPatch } from "@/app/api/t/[tenantId]/inventory/reasons/[id]/route";
 import {
   GET as reasonsGet,
@@ -853,6 +854,15 @@ describe("almacén", () => {
     const dated = `view=detallada&productId=${product}`;
     expect((await read(`${dated}&from=${today}&to=${today}`)).body.items).toHaveLength(2);
     expect((await read(`${dated}&to=2020-01-01`)).body.items).toHaveLength(0);
+  });
+
+  it("folios de origen: el selector pide un módulo activo y el permiso de borrador", async () => {
+    expect((await call(originFoliosGet, almacen, { query: "originType=interno" })).status).toBe(400);
+    expect((await call(originFoliosGet, almacen, { query: "originType=repair" })).status).toBe(403);
+    expect((await call(originFoliosGet, captura, { query: "originType=field_service" })).status).toBe(403);
+    for (const session of [tecnico, lectura]) {
+      expect((await call(originFoliosGet, session, { query: "originType=repair" })).status).toBe(403);
+    }
   });
 
   it("aislamiento: permiso, empresa, pestaña ajena, sucursal y almacén no asignados", async () => {

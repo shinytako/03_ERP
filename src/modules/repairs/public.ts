@@ -25,6 +25,11 @@ export type ConfirmedRepairOrderRef = {
   usedItems: UsedItemRef[];
 };
 
+export type OrderFolioRef = {
+  id: string;
+  folio: string;
+};
+
 /**
  * Órdenes confirmadas, entregadas o no, de las sucursales asignadas a la cuenta, con las refacciones
  * de sus reportes confirmados. No entrega datos personales ni de la entrega. No exige un permiso de
@@ -129,4 +134,34 @@ async function readUsedItems(
   );
 }
 
-export const RepairsService = { listConfirmedOrders };
+/**
+ * Folios de órdenes de las sucursales asignadas a la cuenta. Un borrador no tiene folio.
+ * No exige un permiso de este módulo: basta el del llamador.
+ */
+export async function listOrderFolios(
+  tx: TenantTx,
+  context: TenantContext,
+  input: { limit: number; cursor?: string },
+): Promise<{ items: OrderFolioRef[]; next_cursor: string | null }> {
+  await requireRepairsActive(tx, context);
+  if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) {
+    throw new AppError(400, "bad_request", "El límite de la lista no es válido.");
+  }
+  if (input.cursor && !isUuid(input.cursor)) {
+    throw new AppError(400, "bad_request", "El cursor no es válido.");
+  }
+  const branches = uuidList(await assignedBranchIds(tx, context));
+  const rows = await tx.execute<{ id: string; folio: string }>(sql`
+    select id, folio
+    from repair_orders
+    where tenant_id = ${context.tenantId}::uuid
+      and folio is not null
+      and branch_id in (${branches})
+      and (${input.cursor ?? null}::uuid is null or id < ${input.cursor ?? null}::uuid)
+    order by id desc
+    limit ${input.limit + 1}
+  `);
+  return pageOf([...rows], input.limit);
+}
+
+export const RepairsService = { listConfirmedOrders, listOrderFolios };

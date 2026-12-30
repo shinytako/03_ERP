@@ -26,6 +26,11 @@ export type ProductOption = {
   status: string;
 };
 
+export type OriginFolioOption = {
+  id: string;
+  folio: string;
+};
+
 export type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
 export async function requestJson<T>(
@@ -51,8 +56,9 @@ export async function requestAll<T>(url: string, fallback: string): Promise<Resu
   let cursor: string | null = null;
   do {
     const query: string = `limit=100${cursor ? `&cursor=${cursor}` : ""}`;
+    const join = url.includes("?") ? "&" : "?";
     const page: Result<{ items: T[]; next_cursor?: string | null }> = await requestJson(
-      `${url}?${query}`,
+      `${url}${join}${query}`,
       fallback,
     );
     if (!page.ok) {
