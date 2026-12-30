@@ -1,16 +1,17 @@
 "use client";
 
-import { Button, MultiSelect, Select, TextInput } from "@mantine/core";
+import { Button, Select, TextInput } from "@mantine/core";
 import { useCallback, useEffect, useState } from "react";
 import { trackingMessage } from "@/core/shell/errors";
 import { ScreenFrame } from "@/core/shell/screen-frame";
 import { useShell } from "@/core/shell/shell-context";
 import { RecordDialog } from "@/core/shell/standard-record";
 import { StandardTable } from "@/core/shell/standard-table";
+import { PermissionPicker } from "./permission-picker";
+import type { PermissionItem } from "./permission-groups";
 
 type RoleItem = { id: string; code: string; name: string; isSeed: boolean; status: string };
 type RoleDetail = RoleItem & { permissionCodes: string[] };
-type PermissionItem = { code: string; description: string };
 
 export function RolesScreen({ tenantId }: { tenantId: string }) {
   const { session } = useShell();
@@ -140,6 +141,7 @@ export function RolesScreen({ tenantId }: { tenantId: string }) {
         opened={opened}
         onClose={() => setOpened(false)}
         title={editing ? "Editar rol" : "Nuevo rol"}
+        size="xl"
         actions={
           <>
             <Button variant="default" onClick={() => setOpened(false)}>
@@ -176,15 +178,10 @@ export function RolesScreen({ tenantId }: { tenantId: string }) {
             allowDeselect={false}
           />
         ) : null}
-        <MultiSelect
-          label="Permisos"
-          data={permissions.map((permission) => ({
-            value: permission.code,
-            label: permission.description,
-          }))}
+        <PermissionPicker
+          permissions={permissions}
           value={permissionCodes}
           onChange={setPermissionCodes}
-          searchable
         />
       </RecordDialog>
     </ScreenFrame>
